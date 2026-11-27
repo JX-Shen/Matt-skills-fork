@@ -1,0 +1,5 @@
+interface:
+  display_name: "New Repo Scaffold"
+  short_description: "Scaffold a new project and confirm its GitHub destination"
+policy:
+  allow_implicit_invocation: false

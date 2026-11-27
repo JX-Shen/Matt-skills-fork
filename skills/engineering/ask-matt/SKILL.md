@@ -44,6 +44,8 @@ The limit on this is the **[smart zone](https://www.aihero.dev/ai-coding-diction
 
 A starting situation that generates work, then merges onto the main flow.
 
+- **Starting a repository from scratch** → **`/new-repo-scaffold`** (local beta). It adds the Working Philosophy, guides you through `/setup-matt-pocock-skills` and `/grill-with-docs`, and confirms the GitHub destination before publishing. Continue with step 2 of the main flow if the charter interview surfaces a design question that needs a prototype.
+
 - **Bugs and requests piling up** → **`/triage`**. It moves issues through triage roles and produces agent-ready issues, which **`/implement`** later picks up.
 
   Triage is only for issues **you didn't create**: bug reports, incoming feature requests, anything that arrives raw. Tickets that `/to-tickets` produced are already agent-ready, so **don't triage them**.
