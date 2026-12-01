@@ -1,13 +1,16 @@
 ---
 name: wizard
-description: Generate an interactive bash wizard that walks a human through steps only they can perform. Use when provisioning infrastructure, setting up credentials or CI secrets, walking an unfamiliar third-party dashboard, or running a one-off migration or cutover. Don't invoke this for steps the agent can perform itself.
+description: Author an interactive bash wizard for a human or another AI tool to run when provisioning infrastructure, setting up credentials or CI secrets, walking a third-party dashboard, or handling a one-off migration or cutover that needs an execution handoff.
 ---
 
 # Wizard
 
-A **wizard** is a bash script that walks a human, step by step, through a manual procedure that's tedious to do by hand and tedious to re-explain to an AI every time. It opens each URL, says exactly what to click and copy, captures the values, writes them where they belong (`.env`, GitHub secrets), confirms at every stage, and shows how many stages are left. It might configure third-party services, run a one-off migration, or move the project from one state to another.
+A **wizard** is an interactive bash script that guides its executor through a procedure, handles the mechanical work, and records what it completed.
 
-The delightful UX is already solved by [template.sh](template.sh): stage-by-stage progress, confirmation gates, cross-platform URL opening (including WSL), hidden secret entry, idempotent `.env` upserts, `gh secret`/`gh variable` writes, and a closing summary. **Your job is only to scope the procedure and author its stages.** The library above the `STAGES` marker is identical in every wizard; that consistency is the point: never hand-edit it.
+- **Author (you).** Do the in-scope work you can already do with your access and authorization. Author and verify the script for the part that requires a handoff. Put mechanical work that depends on execution-time inputs in the script.
+- **Executor.** The human or another AI tool runs the script using its own access and authorization. Reserve human prompts for actions, inputs, and decisions that actually require the human. Give the executor the command, prerequisites, and any human participation it needs.
+
+[template.sh](template.sh) provides stage progress, confirmation gates, cross-platform URL opening, hidden secret entry, `.env` reads and upserts, GitHub writes, and a closing summary. Copy the library above the `STAGES` marker verbatim.
 
 A wizard is ephemeral by default: built for one run, saved to a scratch or `scripts/` path, deleted when the job's done. Commit it only when the user wants a repeatable setup path that should live in the repo.
 
@@ -15,30 +18,33 @@ A wizard is ephemeral by default: built for one run, saved to a scratch or `scri
 
 ### 1. Scope the procedure
 
-Work out every manual step the human must take and every value that gets captured along the way. Read the repo first, don't ask cold:
+Identify what needs the executor's access, what the script can automate, and where the human must intervene. Read the repo and available configuration before asking:
 
-- For setup: `.env`, `.env.example`, `.env.*`, `README`, `docker-compose*`, framework config, and `.github/workflows/*` (every `secrets.*` / `vars.*` reference is a value the wizard must produce).
-- For a migration or transition: the current state, the target state, and the irreversible actions between them.
+- For setup, use project config and relevant CI references to identify the required values.
+- For a migration or transition, identify the current state, target state, and irreversible actions between them.
+- For every required value, look in existing configuration such as `.env`, registered accounts or authenticated sessions, and state saved by a previous run. Derive values when a known input determines them. Check that each source matches the target, and keep secret values out of chat and logs.
 
 Then show the user the ordered list of stages and the values each produces, and confirm: they may add, drop, or reorder.
 
-**Done when:** every stage is named in order, and for each captured value you know (a) where the human gets it, (b) where it's written (`.env`, a GitHub secret, both, or nowhere; some stages are pure actions), and (c) whether it's secret (hidden entry) or public.
+**Done when:** every stage has an executor and a place in the sequence. Every required value has a lookup or derivation path, a fallback for missing or invalid input, and a destination, with secrets identified.
 
 ### 2. Map each stage's journey
 
-For each stage, write the precise path a human follows: which URL to open, what to do there, where a value is shown, which variable it fills: e.g. "Dashboard → Developers → API keys → Reveal test key → copy". Where you don't actually know the current UI or the exact command, say so and ask the user or check the docs: never invent steps that may not exist.
+For each manual step, give the exact path the executor follows, including the URL, action, and where to find any missing value. Verify unfamiliar UI paths or commands against the docs or ask the user.
 
 **Done when:** every stage traces to concrete instructions a stranger could follow.
 
 ### 3. Author the wizard
 
-Copy `template.sh` to the target path. Replace the example stage with one `stage` per step, in dependency order. Use the library helpers: `stage`, `say`/`step`, `open_url`, `ask`/`ask_secret`, `write_env`, `set_secret`/`set_var`, `pause`/`confirm`. Set `TOTAL_STAGES` to the number of stages you wrote.
+Copy `template.sh` to the target path. Replace the example with focused stages in dependency order and set `TOTAL_STAGES` to match.
 
-Hold the bar the template sets: open the URL before asking for its value, use `ask_secret` for anything secret, `write_env` every persisted value, `set_secret` only the values CI actually needs, and `confirm` before any irreversible action. Each `stage` clears the screen so only the current step is visible: keep a stage to one focused task so nothing the human needs scrolls away. Don't touch the library above the marker.
+- **Reuse before prompting.** At runtime, check the sources from step 1 and use any valid value or account binding. Use `load_env` for the template's supported dotenv syntax, or the project's config reader where needed. Skip the corresponding prompt, browser visit, or login when discovery supplies what you need. If a required value is still missing or invalid, open the relevant URL before asking and use `ask_secret` for secrets.
+- **Save as you go.** Persist each newly validated input before the next prompt or fallible step. Use its final destination when safe. If it must wait for a later write, save it in project-approved staging scoped to the target, with secrets kept in private, untracked storage. Keep staged values on failure or interruption, reload them on rerun, and clear them only after verifying the writes they support. Report how to retry or replace a rejected value without exposing it.
+- **Sequence the effects.** Keep each stage to one screen. Write only the CI values the procedure needs, skip effects already completed where they can be verified, and use `confirm` before any irreversible action.
 
 ### 4. Verify and hand off
 
 - `bash -n <script>`; run `shellcheck` if available.
 - `chmod +x <script>`.
-- Don't run it end-to-end yourself: it opens browsers and blocks on human input. Trace it statically instead: every value from step 1 is captured and lands where step 1 said, and every `set_secret` name exactly matches a `secrets.*` reference in CI.
-- Tell the user how to run it. If it's a repeatable setup path, commit it and link it from the README so the next person runs the script instead of asking an AI.
+- Don't run it end-to-end yourself. Trace the existing-value, missing-value, and failure-then-rerun paths. Verify that each value reaches its destination and every `set_secret` matches a `secrets.*` reference in CI.
+- Hand the executor the exact command, working directory, prerequisites, and how to resume or replace a saved value. If the user wants a repeatable setup path, commit the script and link it from the README.

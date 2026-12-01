@@ -1,12 +1,12 @@
 ## What it does
 
-`wizard` generates an interactive bash script that walks a human, step by step, through a manual procedure: wiring up third-party services, running a one-off migration, moving a project from state A to state B. It opens each URL, says what to click and copy, captures what comes back, and writes it into `.env` files and GitHub Actions secrets.
+`wizard` generates an interactive bash script to set up third-party services or carry out a one-off migration or cutover. The script uses existing configuration and sign-ins before asking for missing information. If the run stops partway through, it keeps the values it already collected for the next run.
 
-The [agent](https://www.aihero.dev/ai-coding-dictionary/agent) writes the script; it never runs it. You do, on your own machine. A wizard is a program, not a list of instructions. The script runs each step in order and keeps the values you enter. Your part is to click, paste, and press Enter.
+The [agent](https://www.aihero.dev/ai-coding-dictionary/agent) handles the work it can already do and writes the script for the rest. You or another AI tool execute it. The script automates the work it can do with the executor's access and asks you to step in when a sign-in, a missing value, or an approval requires you. The author hands over the exact command and where to run it.
 
 ## When to reach for it
 
-You can type `/wizard`, and the agent can also reach for it on its own. When it hits a step you have to take (a key it can't mint, a dashboard it can't click), it builds you a wizard instead of writing the instructions into the chat, where they scroll away.
+You can type `/wizard`, and the agent can also reach for it when a procedure needs an execution handoff, such as a dashboard only you can access.
 
 Reach for it when the next thing blocking you is a trip through a dashboard:
 
@@ -25,11 +25,9 @@ None to generate one. The wizard it writes runs on bash, and uses `gh` when a st
 
 ## Stages
 
-A **stage** is one focused task on one screen. The script clears the terminal between stages, so a stage that overflows the screen loses the part that scrolled away. You author stages in dependency order and set `TOTAL_STAGES`, which drives the progress display.
+A **stage** is one focused task on one screen. Before writing the script, the author shows you the order of the stages and the values each needs. A stage can resolve inputs and do its work automatically, or give you a precise dashboard path for an action that requires your access.
 
-The [skill](https://www.aihero.dev/ai-coding-dictionary/skill) scopes the procedure before it writes any script. It reads the repo instead of asking cold: `.env*`, `docker-compose*`, framework config, and every `secrets.*` / `vars.*` reference in `.github/workflows/`. Each of those references is a value the wizard has to produce. It then shows you the ordered stage list to confirm. Only after you confirm does it map each stage to the exact path a human follows ("Dashboard → Developers → API keys → Reveal test key → copy"). Where it doesn't know the current UI, it asks you or checks the docs rather than inventing clicks.
-
-For each captured value, scoping decides where it goes:
+The author identifies where each value belongs.
 
 | Destination | When |
 | --- | --- |
@@ -38,12 +36,6 @@ For each captured value, scoping decides where it goes:
 | GitHub variable | CI reads it, and it's public |
 | Both `.env` and a secret | Local dev and CI both need it |
 | Nowhere | The stage is a pure action: a switch flipped, a plan upgraded |
-
-## The template already solves the UX
-
-The [template](https://github.com/mattpocock/skills/blob/main/skills/engineering/wizard/template.sh) ships the whole experience: progress with time remaining, confirmation gates, cross-platform URL opening including WSL, hidden entry for secrets, idempotent `.env` upserts, `gh secret` / `gh variable` writes, and a closing summary of everything it had to skip. Everything above the `STAGES` marker is a fixed library, identical in every wizard and never hand-edited. Because the library never changes, every wizard behaves the same way. The only work per wizard is to scope the procedure and author its stages.
-
-The agent that writes a wizard never runs it end to end, because the script opens browsers and waits for human input. The agent checks it statically instead: `bash -n`, `shellcheck` where available, and a trace that every value lands where scoping said it would, with every `set_secret` name matching a real `secrets.*` reference in CI. So the first run is yours, and that run is the test.
 
 ## Ephemeral by default
 
@@ -56,15 +48,15 @@ The agent that writes a wizard never runs it end to end, because the script open
 
 **Do my API keys end up in the model's context?**
 
-No. The agent writes a script; it doesn't run it. You run the script yourself, and it captures the key with hidden terminal entry and writes it straight to `.env` or `gh secret`. The wizard is a CLI, and the model is not connected to it. This holds only for values the wizard captures at runtime. If you paste a key into the chat while scoping the procedure, it's in the [context](https://www.aihero.dev/ai-coding-dictionary/context) like any other pasted text.
+Enter keys in the wizard's hidden terminal prompt. The script keeps newly collected keys in their intended destination or in private staging until it verifies the destination write. When another AI tool executes the wizard, use a terminal it lets you control for secret entry. Pasting a key into chat puts it in the [context](https://www.aihero.dev/ai-coding-dictionary/context).
 
 **Can I go back and fix a value I mistyped?**
 
-Not mid-run. There is no back button. The stages run forward, and a wrong answer on stage 3 means Ctrl-C and re-run. Re-running is cheap, because any value already written to `.env` is offered back as a default, so you press Enter through the stages you got right and retype only the wrong one. Users asked for this in launch week, and it is still open: "loved it! One thing though, is there a way to go back and correct what you've entered?"
+If the wizard rejects a value, follow its retry instructions. For a mistake you notice later, stop the run and follow the handoff instructions to replace that value before rerunning. The wizard reuses the other values it already saved.
 
 **Does it know what I've already set up?**
 
-Partly, and less than the launch reactions assumed. It reads the repo before it asks (your `.env` files, `docker-compose`, framework config, the `secrets.*` references in CI), so it scopes to values that are missing rather than starting from zero the way a README does. What it doesn't do is check the third-party service. If a key exists in your `.env` the wizard offers it back and Enter keeps it; if you already created the Stripe account but never saved the key, the wizard still sends you to the dashboard for it.
+It looks for values in sources the executor can access, such as `.env`, a registered account, or values saved on a previous run. It can also derive a value from one it already has. If it finds a usable value for the selected target, it skips the corresponding question and dashboard visit.
 
 **Where does it sit in the workflow, after grilling and the spec?**
 
@@ -85,12 +77,12 @@ It did. It's now model-invoked, so the agent reaches for it unprompted when it h
 ## It's working if
 
 - You're shown an ordered list of stages, and the values each one produces, and asked to confirm, before any script exists.
-- Every URL is opened before the value from that page is asked for. You're never asked to paste something you haven't been sent to fetch.
+- A saved value or registered account skips the corresponding prompt or login. If a value has to come from a dashboard, the wizard opens it before asking.
 - Secrets are typed blind. Nothing sensitive echoes into your scrollback.
 - Each stage fits one screen. Nothing you still need has scrolled away.
-- Ctrl-C and re-run picks up where you left off, offering the values already saved as defaults.
+- After a failure or Ctrl-C, rerunning the same command reuses the values you already entered, including values staged for a write that still needs to succeed.
 - The final screen lists what it wrote, and separately lists what it couldn't do and you have to finish by hand.
 
 ## Where it fits
 
-`wizard` is a reach-for-it-anytime standalone, sitting at the line where automation stops and a human has to click. Its nearest neighbour is [setup-matt-pocock-skills](https://aihero.dev/skills-setup-matt-pocock-skills), because both exist to get a repo into a working state. That one configures this skill set, and `wizard` generates a setup path for everything else. It also pairs with [implement](https://aihero.dev/skills-implement): when a build lands a feature that needs credentials or a manual cutover, a wizard covers the steps only a human can do. When you're unsure which skill fits the moment, [ask-matt](https://aihero.dev/skills-ask-matt) routes you.
+`wizard` is a standalone skill you can use whenever a procedure needs an execution handoff. It pairs with [implement](https://aihero.dev/skills-implement) when a feature needs credentials or a cutover. For configuring this skill set in a repo, use [setup-matt-pocock-skills](https://aihero.dev/skills-setup-matt-pocock-skills). For the full skill map, see [ask-matt](https://aihero.dev/skills-ask-matt).
