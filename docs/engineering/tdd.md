@@ -46,6 +46,10 @@ Mocks are for system boundaries only: external APIs, time, randomness, sometimes
 
 ## Common questions
 
+**My repo has its own rules for where tests go and which ones stay. Which wins?**
+
+The repo's. Before the first test, `tdd` reads `CLAUDE.md`, `AGENTS.md` and the test rules they point to. If the repo keeps a change's proving tests outside the default suite, or agrees seams in its own planning step, the skill follows that. What it still owns is how each test is written: the seam, the independent expected value, and red before green.
+
 **Why doesn't it refactor? The description says "red-green-refactor".**
 
 Because the refactor step was removed and the description was not. The removal was deliberate. Agents almost never did the step, and keeping implementation and review in separate sessions works better. Whether the result still counts as TDD by the book matters less than whether the loop produces better code. The mismatch between the trigger phrase and the body is filed as [issue #589](https://github.com/mattpocock/skills/issues/589) and is still open, so "red-green-refactor" continues to work as a phrase that fires the skill. What you get is red-green, with refactoring in [code-review](https://aihero.dev/skills-code-review).
